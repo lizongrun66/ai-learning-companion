@@ -25,11 +25,23 @@ app = FastAPI(title="AI 学习伴侣 - 模型服务")
 # 启动时建 RAG 索引（教材向量化，一次建好）
 rag_index = rag.build_index(rag.load_chunks())
 
-# 种子学生：小明在「力的分解」错 1 次
+# 种子学生：小明，4 个知识点，掌握度拉开（供热力图展示）
 students: dict[int, Student] = {}
-_kp_force = KnowledgePoint(101, "力的分解")
+_kp_defs = [
+    KnowledgePoint(101, "力的分解"),
+    KnowledgePoint(102, "正交分解"),
+    KnowledgePoint(103, "动量守恒"),
+    KnowledgePoint(104, "浮力"),
+]
+kp_defs: dict[int, str] = {kp.kp_id: kp.name for kp in _kp_defs}
 _xm = Student(1, "小明")
-record_answer(_xm, Question(2001, "力的分解基础题", [_kp_force]), 0)
+record_answer(_xm, Question(2001, "q1", [_kp_defs[0]]), 0)              # 力的分解 0.0
+record_answer(_xm, Question(2002, "q2", [_kp_defs[1]]), 1)              # 正交分解 1.0
+record_answer(_xm, Question(2002, "q2", [_kp_defs[1]]), 0)              # 正交分解 0.5
+record_answer(_xm, Question(2003, "q3", [_kp_defs[2]]), 1)              # 动量守恒 1.0
+record_answer(_xm, Question(2003, "q3", [_kp_defs[2]]), 1)              # 动量守恒 1.0
+record_answer(_xm, Question(2004, "q4", [_kp_defs[3]]), 0)              # 浮力 0.0
+record_answer(_xm, Question(2004, "q4", [_kp_defs[3]]), 1)              # 浮力 0.5
 students[1] = _xm
 
 
@@ -59,9 +71,12 @@ def get_student_mastery(sid: int):
     s = students.get(sid)
     if not s:
         raise HTTPException(404, f"学生 {sid} 不存在")
-    return {"student": s.name,
-            "mastery": {str(kpid): round(get_mastery(s, kpid), 3)
-                        for kpid in s.kp_history}}
+    mastery_list = [
+        {"kp_id": kpid, "name": kp_defs.get(kpid, f"kp{kpid}"),
+         "mastery": round(get_mastery(s, kpid), 3)}
+        for kpid in s.kp_history
+    ]
+    return {"student": s.name, "mastery": mastery_list}
 
 
 @app.post("/api/students/{sid}/record")
