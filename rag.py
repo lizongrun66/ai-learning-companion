@@ -4,7 +4,7 @@
 ① 教材按章节切分 chunk
 ② 每块经 Ollama embedding 模型转向量，存内存向量库
 ③ 提问转向量 → 余弦相似度检索 top-k
-④ 检索片段 + 学情画像 + 问题 → LLM 回答（必须引用片段出处）
+④ 检索片段(带来源) + 学情画像 + 问题 → LLM 回答（第一句标注「据教材第X节」）
 """
 import sys
 sys.path.insert(0, "w1_min_loop")
@@ -58,10 +58,18 @@ def retrieve(query: str, index, k=K):
     return scored[:k]
 
 
+def _source(text: str) -> str:
+    """从 chunk 首行提取来源（如 '第1节 什么是力的分解'）。"""
+    for line in text.splitlines():
+        if line.startswith("#"):
+            return line.lstrip("# ").strip()
+    return "教材"
+
+
 def rag_answer(question: str, student: Student, index) -> str:
-    # ① 检索
+    # ① 检索，把来源随片段传下去（LLM 不会自己推断出处）
     hits = retrieve(question, index)
-    context = "\n\n".join(f"[教材片段{i+1}]\n{text}" for i, (_, text) in enumerate(hits))
+    context = "\n\n".join(f"[来源：{_source(text)}]\n{text}" for _, text in hits)
 
     # ② 学情画像（复用 data_model）
     profile_lines = []
@@ -76,9 +84,11 @@ def rag_answer(question: str, student: Student, index) -> str:
 {profile}
 ====教材片段====
 {context}
+====引用示例（严格遵守）====
+当引用第1节内容时，回答开头写：「据教材第1节，力的分解是……」
 ====规则====
 1. 回答必须基于教材片段内容，不得编造片段外的知识点；
-2. 引用时标注来源，如「据教材第X节」；
+2. 回答第一句必须标注引用来源，格式：「据教材第X节，……」（X 按片段的【来源】，不能编）；
 3. 结合学情：若学生在该知识点薄弱，先铺垫再讲；
 4. 不要输出 Markdown 大段格式，自然口语教学。"""
     r = requests.post(f"{OLLAMA}/v1/chat/completions",
@@ -98,7 +108,6 @@ if __name__ == "__main__":
     index = build_index(chunks)
     print("   → 索引完成（内存向量库）")
 
-    # 演示学生：小明在力的分解错1次
     kp = KnowledgePoint(101, "力的分解")
     q = Question(2001, "力的分解基础题", [kp])
     xiaoming = Student(1, "小明")
