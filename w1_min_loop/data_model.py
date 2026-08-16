@@ -44,7 +44,7 @@ def get_mastery(student: Student, kpid: int) -> float:
     weighted_sum = 0.0
     weight_total = 0.0
     for correct, ts in history:
-        days = (now - ts) / 86400.0
+        days = max(0.0, (now - ts) / 86400.0)
         weight = FORGET_DECAY_PER_DAY ** days
         weighted_sum += correct * weight
         weight_total += weight

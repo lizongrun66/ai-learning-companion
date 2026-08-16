@@ -3,3 +3,8 @@ __pycache__/
 .venv/
 venv/
 .DS_Store
+
+# 大数据集与产物
+data/*.csv
+w1_min_loop/*.png
+
