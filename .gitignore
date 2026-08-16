@@ -8,3 +8,6 @@ venv/
 data/*.csv
 w1_min_loop/*.png
 
+
+# Java/Maven 构建产物
+backend/target/
