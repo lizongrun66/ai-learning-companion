@@ -27,31 +27,26 @@ class Student:
     kp_history: Dict[int, List[tuple[int, float]]] = field(default_factory=dict)
     # 单一事实来源：kp_history 是唯一真相。掌握度不再缓存，从 kp_history 派生。
 
-RECENCY_DECAY = 0.95
+FORGET_DECAY_PER_DAY = 0.7
 
 
-def record_answer(student: Student, question: Question, correct: int) -> None:
-    """记录一次作答。只写 kp_history —— 这是唯一的写入口。"""
-    now = time.time()
+def record_answer(student, question, correct, ts=None):
+    now = ts if ts is not None else time.time()
     for kp in question.knowledge_points:
-        kpid = kp.kp_id
-        student.kp_history.setdefault(kpid, []).append((correct, now))
-
+        student.kp_history.setdefault(kp.kp_id, []).append((correct, now))
 
 def get_mastery(student: Student, kpid: int) -> float:
-    """从 kp_history 派生掌握度：加权正确率 + recency 衰减。
-
-    为什么是纯函数：同样的 kp_history 永远算出同样的结果——
-    没有缓存可以过期，没有状态会不一致。
-    """
+    """时间衰减掌握度（遗忘曲线）：权重 = 0.7 ** 距今天数。错得越久权重越低。"""
     history = student.kp_history.get(kpid, [])
     if not history:
-        return 0.5  # 没做过 = 中立掌握度
+        return 0.5
+    now = time.time()
     weighted_sum = 0.0
     weight_total = 0.0
-    for idx, (ans_correct, _t) in enumerate(history):
-        weight = RECENCY_DECAY ** (len(history) - 1 - idx)
-        weighted_sum += ans_correct * weight
+    for correct, ts in history:
+        days = (now - ts) / 86400.0
+        weight = FORGET_DECAY_PER_DAY ** days
+        weighted_sum += correct * weight
         weight_total += weight
     return weighted_sum / weight_total
 
